@@ -1,4 +1,4 @@
-import React, { useState, useContext } from 'react'
+import React, { useState, useContext, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { UserContext } from '../context/user.context'
 import axios from '../config/axios'
@@ -9,9 +9,15 @@ const Register = () => {
     const [ password, setPassword ] = useState('')
     const [ registerError, setRegisterError ] = useState('')
 
-    const { setUser } = useContext(UserContext)
+    const { user, setUser } = useContext(UserContext)
 
     const navigate = useNavigate()
+
+    useEffect(() => {
+        if (user || localStorage.getItem('token')) {
+            navigate('/')
+        }
+    }, [user, navigate])
 
 
     function submitHandler(e) {

@@ -136,3 +136,31 @@ export const updateFileTree = async ({ projectId, fileTree }) => {
 
     return project;
 }
+
+export const deleteProject = async ({ projectId, userId }) => {
+    if (!projectId) {
+        throw new Error("projectId is required")
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(projectId)) {
+        throw new Error("Invalid projectId")
+    }
+
+    if (!userId) {
+        throw new Error("userId is required")
+    }
+
+    // Ensure the project belongs to the user
+    const project = await projectModel.findOne({
+        _id: projectId,
+        users: userId
+    })
+
+    if (!project) {
+        throw new Error("User does not have access to delete this project")
+    }
+
+    await projectModel.deleteOne({ _id: projectId });
+
+    return project;
+}

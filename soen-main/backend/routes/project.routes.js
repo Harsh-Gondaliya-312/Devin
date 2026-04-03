@@ -36,6 +36,10 @@ router.put('/update-file-tree',
     body('fileTree').isObject().withMessage('File tree is required'),
     projectController.updateFileTree
 )
+router.delete('/delete/:projectId',
+    authMiddleWare.authUser,
+    projectController.deleteProject
+)
 
 
 export default router;

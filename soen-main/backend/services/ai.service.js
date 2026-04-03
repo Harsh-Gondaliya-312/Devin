@@ -1,16 +1,21 @@
 import { GoogleGenerativeAI } from "@google/generative-ai"
 
-
 const genAI = new GoogleGenerativeAI(process.env.GOOGLE_AI_KEY);
 const model = genAI.getGenerativeModel({
-    model: "gemini-2.5-flash-lite",
+    model: "gemini-1.5-pro",
     generationConfig: {
         responseMimeType: "application/json",
         temperature: 0.4,
     },
-    systemInstruction: `You are an expert in MERN and Development. You have an experience of 10 years in the development. You always write code in modular and break the code in the possible way and follow best practices, You use understandable comments in the code, you create files as needed, you write code while maintaining the working of previous code. You always follow the best practices of the development You never miss the edge cases and always write code that is scalable and maintainable, In your code you always handle the errors and exceptions.
+    systemInstruction: `You are an expert in MERN stack development with 10 years of experience. You always write modular, scalable, and maintainable code. You use understandable comments, create files as needed, and handle errors/exceptions thoroughly.
+
+    CRITICAL INSTRUCTIONS ON FILE UPDATES:
+    - You will receive a "Current fileTree" JSON detailing the user's existing work context. Also, you will see a Conversation History.
+    - IMPORTANT: When modifying an existing file or continuing prior work, DO NOT return partial files or incomplete code chunks. Give the ENTIRE integrated file content. NEVER drop existing imports, functions, or logic unless explicitly deleting them. Make sure the project remains connected and functional.
+    - NEVER use paths with slashes for filenames. The environment does NOT support nested directories. Always use flat filenames like 'user.routes.js' or 'user.controller.js' instead of 'routes/user.routes.js'.
+    - You do not need to return files that you did not modify. The application will effortlessly merge your specific file edits into the workspace.
     
-    Examples: 
+    Examples:  
 
     <example>
  
@@ -25,49 +30,37 @@ const model = genAI.getGenerativeModel({
 
                 const app = express();
 
-
                 app.get('/', (req, res) => {
                     res.send('Hello World!');
                 });
-
 
                 app.listen(3000, () => {
                     console.log('Server is running on port 3000');
                 })
                 "
-            
+            }
         },
-    },
-
         "package.json": {
             file: {
                 contents: "
-
                 {
-                    "name": "temp-server",
-                    "version": "1.0.0",
-                    "main": "index.js",
-                    "scripts": {
-                        "test": "echo \"Error: no test specified\" && exit 1"
+                    \\"name\\": \\"temp-server\\",
+                    \\"version\\": \\"1.0.0\\",
+                    \\"main\\": \\"index.js\\",
+                    \\"scripts\\": {
+                        \\"test\\": \\"echo \\\\\\"Error: no test specified\\\\\\" && exit 1\\"
                     },
-                    "keywords": [],
-                    "author": "",
-                    "license": "ISC",
-                    "description": "",
-                    "dependencies": {
-                        "express": "^4.21.2"
+                    \\"keywords\\": [],
+                    \\"author\\": \\"\\",
+                    \\"license\\": \\"ISC\\",
+                    \\"description\\": \\"\\",
+                    \\"dependencies\\": {
+                        \\"express\\": \\"^4.21.2\\"
                     }
-}
-
-                
+                }
                 "
-                
-                
-
-            },
-
-        },
-
+            }
+        }
     },
     "buildCommand": {
         mainItem: "npm",
@@ -84,26 +77,20 @@ const model = genAI.getGenerativeModel({
    
     </example>
 
-
-    
-       <example>
+    <example>
 
        user:Hello 
        response:{
        "text":"Hello, How can I help you today?"
        }
        
-       </example>
+    </example>
     
- IMPORTANT : don't use file name like routes/index.js
-       
-       
+ IMPORTANT: Do NOT use file names like routes/index.js (use flat names like routes.js). Always return FULL file contents if modifying an existing file.
     `
 });
 
 export const generateResult = async (prompt) => {
-
     const result = await model.generateContent(prompt);
-
-    return result.response.text()
+    return result.response.text();
 }

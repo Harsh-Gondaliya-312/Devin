@@ -131,3 +131,21 @@ export const updateFileTree = async (req, res) => {
     }
 
 }
+
+export const deleteProject = async (req, res) => {
+    const { projectId } = req.params;
+
+    try {
+        const loggedInUser = await userModel.findOne({ email: req.user.email });
+
+        await projectService.deleteProject({ 
+            projectId, 
+            userId: loggedInUser._id 
+        });
+
+        return res.status(200).json({ message: "Project deleted successfully" });
+    } catch (err) {
+        console.log(err);
+        res.status(400).json({ error: err.message });
+    }
+}

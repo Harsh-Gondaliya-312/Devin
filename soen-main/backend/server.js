@@ -78,38 +78,47 @@ io.on('connection', socket => {
         const message = data?.message;
         if (typeof message !== 'string') return;
 
-        const aiIsPresentInMessage = message.includes('@ai');
         socket.broadcast.to(socket.roomId).emit('project-message', data)
 
-        if (aiIsPresentInMessage) {
+        // Generate AI response for every message
+        const prompt = message;
+        
+        let historyString = '';
+        if (Array.isArray(data.messages) && data.messages.length > 0) {
+            const recentMessages = data.messages.slice(-5);
+            historyString = "Recent Chat History:\n" + recentMessages.map(m => {
+                let msgText = m.message;
+                if (m.sender?._id === 'ai') {
+                    try { msgText = JSON.parse(m.message).text; } catch(e) {}
+                }
+                return `${m.sender?._id === 'ai' ? 'AI' : 'User'}: ${msgText}`
+            }).join('\n') + '\n\n';
+        }
 
+        const contextPrompt = data.fileTree 
+            ? `Current fileTree (Existing Code state):\n${JSON.stringify(data.fileTree)}\n\n${historyString}User Request: ${prompt}`
+            : `${historyString}User Request: ${prompt}`;
 
-            const prompt = message.replace('@ai', '');
+        try {
+            const result = await generateResult(contextPrompt);
 
-            try {
-                const result = await generateResult(prompt);
-
-                io.to(socket.roomId).emit('project-message', {
-                    message: result,
-                    sender: {
-                        _id: 'ai',
-                        email: 'AI'
-                    }
-                })
-            } catch (err) {
-                io.to(socket.roomId).emit('project-message', {
-                    message: JSON.stringify({
-                        text: `AI error: ${err?.message || 'Failed to generate response'}`,
-                    }),
-                    sender: {
-                        _id: 'ai',
-                        email: 'AI'
-                    }
-                })
-            }
-
-
-            return
+            io.to(socket.roomId).emit('project-message', {
+                message: result,
+                sender: {
+                    _id: 'ai',
+                    email: 'AI'
+                }
+            })
+        } catch (err) {
+            io.to(socket.roomId).emit('project-message', {
+                message: JSON.stringify({
+                    text: `AI error: ${err?.message || 'Failed to generate response'}`,
+                }),
+                sender: {
+                    _id: 'ai',
+                    email: 'AI'
+                }
+            })
         }
 
 

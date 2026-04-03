@@ -5,15 +5,16 @@ import axios from '../config/axios'
 import { getSocket, initializeSocket, receiveMessage, sendMessage } from '../config/socket'
 import Markdown from 'markdown-to-jsx'
 import hljs from 'highlight.js';
-import { getWebContainer } from '../config/webcontainer'
+import { getWebContainer } from '../config/webcontainer';
+import JSZip from 'jszip';
 
 
 function SyntaxHighlightedCode(props) {
     const ref = useRef(null)
 
     React.useEffect(() => {
-        if (ref.current && props.className?.includes('lang-') && window.hljs) {
-            window.hljs.highlightElement(ref.current)
+        if (ref.current && props.className?.includes('lang-')) {
+            hljs.highlightElement(ref.current)
 
             // hljs won't reprocess the element unless this attribute is removed
             ref.current.removeAttribute('data-highlighted')
@@ -23,6 +24,23 @@ function SyntaxHighlightedCode(props) {
     return <code {...props} ref={ref} />
 }
 
+const AiMessage = React.memo(({ message }) => {
+    const messageObject = React.useMemo(() => JSON.parse(message), [message]);
+
+    return (
+        <div className='overflow-auto bg-slate-900 border border-white/10 text-white rounded-xl p-3'>
+            <Markdown
+                children={messageObject.text}
+                options={{
+                    overrides: {
+                        code: SyntaxHighlightedCode,
+                    },
+                }}
+            />
+        </div>
+    );
+});
+
 
 const Project = () => {
 
@@ -30,6 +48,7 @@ const Project = () => {
 
     const [ isSidePanelOpen, setIsSidePanelOpen ] = useState(false)
     const [ isModalOpen, setIsModalOpen ] = useState(false)
+    const [ isAutoSaveEnabled, setIsAutoSaveEnabled ] = useState(true)
     const [ selectedUserId, setSelectedUserId ] = useState(new Set()) // Initialized as Set
     const [ project, setProject ] = useState(location.state.project)
     const [ message, setMessage ] = useState('')
@@ -49,6 +68,7 @@ const Project = () => {
     const [ runProcess, setRunProcess ] = useState(null)
     const [ isRunning, setIsRunning ] = useState(false)
     const [ runError, setRunError ] = useState('')
+    const [ runLogs, setRunLogs ] = useState([])
     const serverReadyListenerAdded = useRef(false)
 
     function getPackageJson(tree) {
@@ -161,31 +181,24 @@ const Project = () => {
 
         sendMessage('project-message', {
             message,
-            sender: user
+            sender: user,
+            fileTree: fileTree,
+            messages: messages
         })
         setMessages(prevMessages => [ ...prevMessages, { sender: user, message } ]) // Update messages state
         setMessage("")
 
     }
 
-    function WriteAiMessage(message) {
-
-        const messageObject = JSON.parse(message)
-
-        return (
-            <div
-                className='overflow-auto bg-slate-900 border border-white/10 text-white rounded-xl p-3'
-            >
-                <Markdown
-                    children={messageObject.text}
-                    options={{
-                        overrides: {
-                            code: SyntaxHighlightedCode,
-                        },
-                    }}
-                />
-            </div>)
-    }
+    const highlightedEditorCode = React.useMemo(() => {
+        if (!currentFile || !fileTree[currentFile]?.file?.contents) return "";
+        try {
+            return hljs.highlight('javascript', fileTree[currentFile].file.contents).value;
+        } catch(e) {
+            // fallback
+            return fileTree[currentFile].file.contents.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+    }, [currentFile, fileTree[currentFile]?.file?.contents]);
 
     useEffect(() => {
 
@@ -219,6 +232,7 @@ const Project = () => {
                     setFileTree((prev) => {
                         const merged = mergeFileTrees(prev, parsed.fileTree)
                         webContainer?.mount(merged)
+                        saveFileTree(merged)
                         return merged
                     })
                 }
@@ -292,10 +306,56 @@ const Project = () => {
         }
     }
 
+    useEffect(() => {
+        scrollToBottom();
+    }, [messages]);
+
+    function deleteFile(fileName, e) {
+        e.stopPropagation();
+        if(!window.confirm(`Are you sure you want to delete ${fileName}?`)) return;
+        
+        const updatedTree = { ...fileTree };
+        delete updatedTree[fileName];
+        
+        setFileTree(updatedTree);
+        saveFileTree(updatedTree);
+        
+        if (currentFile === fileName) setCurrentFile(null);
+        setOpenFiles(openFiles.filter(f => f !== fileName));
+    }
+
+    const exportProject = async () => {
+        const zip = new JSZip();
+        
+        const addFilesToZip = (tree, currentPath) => {
+            Object.entries(tree).forEach(([name, node]) => {
+                if (node.file) {
+                     zip.file(`${currentPath}${name}`, node.file.contents || '');
+                } else if (node.directory) {
+                     const newPath = currentPath ? `${currentPath}${name}/` : `${name}/`;
+                     addFilesToZip(node.directory, newPath);
+                } else if (typeof node === 'object' && !node.file && !node.directory) {
+                     const newPath = currentPath ? `${currentPath}${name}/` : `${name}/`;
+                     addFilesToZip(node, newPath);
+                }
+            });
+        };
+
+        addFilesToZip(fileTree, '');
+
+        const blob = await zip.generateAsync({ type: "blob" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${project.name || 'project'}.zip`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
     return (
-        <main className="h-screen w-screen flex app-shell overflow-hidden">
+        <main className="h-full w-full flex app-shell overflow-hidden">
             {/* Left Panel: Chat & Collaborators */}
-            <section className="left flex flex-col h-screen w-80 lg:min-w-96 border-r border-white/10 bg-slate-950/50 backdrop-blur shrink-0 relative transition-all">
+            <section className="left flex flex-col h-full w-80 lg:min-w-96 border-r border-white/10 bg-slate-950/50 backdrop-blur shrink-0 relative transition-all">
                 <header className="flex justify-between items-center p-4 w-full bg-transparent border-b border-white/10 z-10 shrink-0">
                     <button className="btn-ghost px-3 py-1.5" onClick={() => setIsModalOpen(true)}>
                         <i className="ri-add-line mr-1"></i>
@@ -325,7 +385,7 @@ const Project = () => {
                                         {msg?.sender?.email ?? 'Unknown'}
                                     </small>
                                     <div className={`text-sm p-3 rounded-xl ${isMine ? 'bg-indigo-500 text-white' : isAi ? 'bg-slate-900 border border-white/10 text-slate-100' : 'bg-white/10 text-slate-100'}`}>
-                                        {isAi ? WriteAiMessage(msg.message) : <p>{msg.message}</p>}
+                                        {isAi ? <AiMessage message={msg.message} /> : <p>{msg.message}</p>}
                                     </div>
                                 </div>
                             )
@@ -375,21 +435,33 @@ const Project = () => {
                 
                 {/* File Explorer */}
                 <div className="explorer h-full w-56 bg-slate-950/50 border-r border-white/10 flex flex-col shrink-0">
-                    <div className="p-4 border-b border-white/10 text-xs font-semibold uppercase tracking-wider text-slate-400 shrink-0">
-                        Explorer
+                    <div className="p-4 border-b border-white/10 flex justify-between items-center text-xs font-semibold uppercase tracking-wider text-slate-400 shrink-0">
+                        <span>Explorer</span>
+                        <button onClick={exportProject} className="hover:text-white transition" title="Export Project as ZIP">
+                            <i className="ri-download-cloud-line text-lg"></i>
+                        </button>
                     </div>
                     <div className="file-tree w-full overflow-y-auto flex-grow p-2 pl-0">
                         {Object.keys(fileTree).map((file, index) => (
-                            <button
-                                key={index}
-                                onClick={() => {
-                                    setCurrentFile(file)
-                                    setOpenFiles([ ...new Set([ ...openFiles, file ]) ])
-                                }}
-                                className={`tree-element cursor-pointer p-2 px-3 m-1 flex items-center gap-2 w-full text-left rounded-lg transition-colors text-sm ${currentFile === file ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/5 hover:text-slate-100'}`}>
-                                <i className="ri-file-text-line"></i>
-                                <p className="truncate">{file}</p>
-                            </button>
+                            <div key={index} className={`flex items-center w-full p-2 px-3 m-1 rounded-lg transition-colors text-sm ${currentFile === file ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/5 hover:text-slate-100'}`}>
+                                <button
+                                    onClick={() => {
+                                        setCurrentFile(file)
+                                        setOpenFiles([ ...new Set([ ...openFiles, file ]) ])
+                                    }}
+                                    className="cursor-pointer flex-grow flex items-center gap-2 text-left shrink overflow-hidden"
+                                >
+                                    <i className="ri-file-text-line shrink-0"></i>
+                                    <p className="truncate">{file}</p>
+                                </button>
+                                <button 
+                                    onClick={(e) => deleteFile(file, e)}
+                                    className="text-slate-500 hover:text-rose-400 p-1 rounded-md transition shrink-0 ml-1"
+                                    title="Delete file"
+                                >
+                                    <i className="ri-delete-bin-line"></i>
+                                </button>
+                            </div>
                         ))}
                     </div>
                 </div>
@@ -414,7 +486,41 @@ const Project = () => {
                                 </button>
                             ))}
                         </div>
-                        <div className="actions flex items-center gap-3 p-2 px-4 shadow-sm">
+                        <div className="actions flex items-center gap-2 p-2 px-4 shadow-sm shrink-0 overflow-x-auto">
+                            <label className="flex items-center gap-2 text-sm text-slate-300 mr-2 cursor-pointer shrink-0">
+                                <input 
+                                    type="checkbox" 
+                                    checked={isAutoSaveEnabled} 
+                                    onChange={(e) => setIsAutoSaveEnabled(e.target.checked)} 
+                                    className="rounded border border-white/20 bg-white/5 text-indigo-500 focus:ring-0 h-4 w-4 cursor-pointer"
+                                />
+                                Auto Save
+                            </label>
+                            <button
+                                onClick={() => {
+                                    saveFileTree(fileTree);
+                                }}
+                                className="btn-ghost flex items-center gap-2 shrink-0"
+                                title="Save Project Files"
+                            >
+                                <i className="ri-save-3-line"></i> Save
+                            </button>
+                            {isRunning && (
+                                <button
+                                    onClick={() => {
+                                        if (runProcess) {
+                                            runProcess.kill();
+                                            setRunProcess(null);
+                                        }
+                                        setIsRunning(false);
+                                        setRunLogs(prev => [...prev, '\n[Process stopped by user]']);
+                                    }}
+                                    className="btn-danger flex items-center gap-1 shrink-0 px-3"
+                                    title="Stop Process"
+                                >
+                                    <i className="ri-stop-fill"></i> Stop
+                                </button>
+                            )}
                             {runError && (
                                 <p className="text-xs text-rose-400 max-w-[200px] truncate" title={runError}>
                                     <i className="ri-error-warning-line mr-1"></i>
@@ -426,6 +532,7 @@ const Project = () => {
                                     if (!webContainer) return
 
                                     setRunError('')
+                                    setRunLogs(['Starting environment...'])
                                     setIsRunning(true)
 
                                     try {
@@ -433,7 +540,7 @@ const Project = () => {
 
                                         const start = getStartCommand(fileTree)
                                         if (!start) {
-                                            throw new Error('No runnable entry found.')
+                                            throw new Error('No runnable entry found. Check package.json or create index.js/app.js.')
                                         }
 
                                         if (start.cmd === '__static__') {
@@ -443,37 +550,40 @@ const Project = () => {
                                             const blob = new Blob([ html ], { type: 'text/html' })
                                             const url = URL.createObjectURL(blob)
                                             setIframeUrl(url)
+                                            setRunLogs(prev => [...prev, 'Static HTML served successfully.'])
+                                            setIsRunning(false)
                                             return
                                         }
 
                                         const hasPackageJson = Boolean(fileTree?.[ 'package.json' ]?.file?.contents)
                                         if (hasPackageJson) {
+                                            setRunLogs(prev => [...prev, 'Running npm install...'])
                                             const installProcess = await webContainer.spawn('npm', [ 'install' ])
+                                            setRunProcess(installProcess)
                                             installProcess.output.pipeTo(new WritableStream({
-                                                write(chunk) { console.log(chunk) }
+                                                write(chunk) { setRunLogs(prev => [...prev.slice(-100), chunk]) }
                                             }))
                                             const installExit = await installProcess.exit
-                                            if (installExit !== 0) throw new Error('npm install failed')
+                                            if (installExit !== 0) {
+                                                // If we intentionally killed it (because isRunning might be false now), we silently exit
+                                                throw new Error('npm install failed or stopped')
+                                            }
                                         }
 
-                                        if (runProcess) {
-                                            runProcess.kill()
-                                        }
-
+                                        setRunLogs(prev => [...prev, `Executing: ${start.cmd} ${start.args.join(' ')}...`])
                                         const tempRunProcess = await webContainer.spawn(start.cmd, start.args)
-                                        tempRunProcess.output.pipeTo(new WritableStream({
-                                            write(chunk) { console.log(chunk) }
-                                        }))
                                         setRunProcess(tempRunProcess)
+                                        tempRunProcess.output.pipeTo(new WritableStream({
+                                            write(chunk) { setRunLogs(prev => [...prev.slice(-100), chunk]) }
+                                        }))
                                     } catch (e) {
                                         console.log(e)
                                         setRunError(e?.message || 'Run failed')
-                                    } finally {
                                         setIsRunning(false)
                                     }
                                 }}
                                 disabled={!webContainer || isRunning}
-                                className={(!webContainer || isRunning) ? 'btn bg-slate-800 text-slate-400 cursor-not-allowed' : 'btn-primary'}
+                                className={(!webContainer || isRunning) ? 'btn bg-slate-800 text-slate-400 cursor-not-allowed shrink-0' : 'btn-primary shrink-0'}
                             >
                                 <i className={isRunning ? 'ri-loader-4-line animate-spin' : 'ri-play-fill'}></i>
                                 {isRunning ? 'Running...' : 'Run'}
@@ -501,9 +611,9 @@ const Project = () => {
                                                 }
                                             }
                                             setFileTree(ft)
-                                            saveFileTree(ft)
+                                            if (isAutoSaveEnabled) saveFileTree(ft)
                                         }}
-                                        dangerouslySetInnerHTML={{ __html: hljs.highlight('javascript', fileTree[currentFile].file.contents).value }}
+                                        dangerouslySetInnerHTML={{ __html: highlightedEditorCode }}
                                         style={{
                                             whiteSpace: 'pre-wrap',
                                             paddingBottom: '25rem',
@@ -521,23 +631,57 @@ const Project = () => {
                     </div>
                 </div>
 
-                {/* Browser / Iframe Preview */}
-                {iframeUrl && webContainer && (
-                    <div className="flex md:w-1/2 lg:w-1/3 flex-col border-l border-white/10 shrink-0 bg-slate-900 z-10 transition-all absolute right-0 top-0 h-full shadow-[0_0_50px_rgba(0,0,0,0.5)]">
-                        <div className="address-bar flex items-center p-2 border-b border-white/10 bg-slate-950 gap-2 shrink-0">
-                            <span className="text-slate-400 pl-2"><i className="ri-global-line"></i></span>
-                            <input 
-                                type="text"
-                                onChange={(e) => setIframeUrl(e.target.value)}
-                                value={iframeUrl} 
-                                className="w-full bg-transparent text-sm text-slate-200 px-2 py-1 outline-none" 
-                            />
-                            <button onClick={() => setIframeUrl(null)} className="p-1 px-2 text-slate-400 hover:text-white transition">
-                                <i className="ri-close-line"></i>
+                {/* Browser / Terminal Preview */}
+                {(iframeUrl || runLogs.length > 0 || isRunning) && webContainer && (
+                    <div className="flex w-full md:w-1/2 lg:w-1/3 flex-col border-l border-white/10 shrink-0 bg-slate-900 z-10 transition-all absolute right-0 top-0 h-full shadow-[0_0_50px_rgba(0,0,0,0.5)]">
+                        <div className="address-bar flex items-center justify-between p-2 border-b border-white/10 bg-slate-950 shrink-0">
+                            <div className="flex items-center gap-2 flex-grow overflow-hidden pr-2">
+                                <span className="text-slate-400 pl-2 shrink-0"><i className={iframeUrl ? "ri-global-line" : "ri-terminal-box-line"}></i></span>
+                                {iframeUrl ? (
+                                    <input 
+                                        type="text"
+                                        onChange={(e) => setIframeUrl(e.target.value)}
+                                        value={iframeUrl} 
+                                        className="w-full bg-transparent text-sm text-slate-200 px-2 py-1 outline-none truncate" 
+                                    />
+                                ) : (
+                                    <span className="text-sm font-medium tracking-wide text-slate-300">Terminal Output</span>
+                                )}
+                            </div>
+                            <button 
+                                onClick={() => { 
+                                    if (runProcess) {
+                                        runProcess.kill();
+                                        setRunProcess(null);
+                                    }
+                                    setIsRunning(false);
+                                    setIframeUrl(null); 
+                                    setRunLogs([]); 
+                                    setRunError('');
+                                }} 
+                                className="p-1.5 px-2 text-slate-400 hover:text-white hover:bg-white/5 rounded-lg transition shrink-0"
+                                title="Close Panel"
+                            >
+                                <i className="ri-close-line text-lg"></i>
                             </button>
                         </div>
-                        <div className="flex-grow bg-white">
-                            <iframe src={iframeUrl} className="w-full h-full border-none"></iframe>
+                        <div className="flex flex-col flex-grow bg-slate-950 overflow-hidden relative">
+                            {iframeUrl && (
+                                <div className="bg-white border-b border-white/10 w-full" style={{ height: '65%' }}>
+                                    <iframe src={iframeUrl} className="w-full h-full border-none bg-white"></iframe>
+                                </div>
+                            )}
+                            <div className={`terminal p-4 overflow-y-auto w-full text-xs font-mono text-emerald-400 ${iframeUrl ? 'h-[35%]' : 'h-full'}`}>
+                                {runLogs.map((log, i) => (
+                                    <div key={i} className="whitespace-pre-wrap leading-relaxed break-words">{log}</div>
+                                ))}
+                                {runError && (
+                                    <div className="text-rose-400 mt-3 p-3 bg-rose-500/10 border border-rose-500/20 rounded-lg">
+                                        <i className="ri-error-warning-line mr-2"></i>{runError}
+                                    </div>
+                                )}
+                                {isRunning && <div className="text-emerald-500/50 mt-2 animate-pulse">_</div>}
+                            </div>
                         </div>
                     </div>
                 )}

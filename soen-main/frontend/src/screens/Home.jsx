@@ -2,6 +2,7 @@ import React, { useContext, useState, useEffect } from 'react'
 import { UserContext } from '../context/user.context'
 import axios from "../config/axios"
 import { useNavigate } from 'react-router-dom'
+import JSZip from 'jszip'
 
 const Home = () => {
 
@@ -32,6 +33,50 @@ const Home = () => {
                 console.log(error)
             })
     }
+
+    function deleteProject(projectId, e) {
+        e.stopPropagation();
+        if(!window.confirm("Are you sure you want to delete this project?")) return;
+
+        axios.delete(`/projects/delete/${projectId}`)
+            .then(() => {
+                setProject(prev => prev.filter(p => p._id !== projectId));
+            })
+            .catch(err => {
+                console.log(err?.response?.data ?? err.message);
+            });
+    }
+
+    const exportProject = async (projectData, e) => {
+        e.stopPropagation();
+        
+        const fileTree = projectData.fileTree || {};
+        const zip = new JSZip();
+        
+        const addFilesToZip = (tree, currentPath) => {
+            Object.entries(tree).forEach(([name, node]) => {
+                if (node.file) {
+                     zip.file(`${currentPath}${name}`, node.file.contents || '');
+                } else if (node.directory) {
+                     const newPath = currentPath ? `${currentPath}${name}/` : `${name}/`;
+                     addFilesToZip(node.directory, newPath);
+                } else if (typeof node === 'object' && !node.file && !node.directory) {
+                     const newPath = currentPath ? `${currentPath}${name}/` : `${name}/`;
+                     addFilesToZip(node, newPath);
+                }
+            });
+        };
+
+        addFilesToZip(fileTree, '');
+
+        const blob = await zip.generateAsync({ type: "blob" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${projectData.name || 'project'}.zip`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
 
     useEffect(() => {
         axios.get('/projects/all').then((res) => {
@@ -85,10 +130,26 @@ const Home = () => {
                                     <h2 className="text-lg font-semibold capitalize">{project.name}</h2>
                                     <p className="mt-1 text-sm text-slate-300">Open the editor & chat.</p>
                                 </div>
-                                <span className="badge">
-                                    <i className="ri-group-line mr-1"></i>
-                                    {project.users.length}
-                                </span>
+                                <div className="flex items-center gap-2">
+                                    <span className="badge">
+                                        <i className="ri-group-line mr-1"></i>
+                                        {project.users.length}
+                                    </span>
+                                    <button 
+                                        onClick={(e) => exportProject(project, e)} 
+                                        className="p-1.5 text-indigo-400 hover:text-indigo-300 hover:bg-indigo-400/10 rounded-lg transition"
+                                        title="Export Project"
+                                    >
+                                        <i className="ri-download-cloud-line"></i>
+                                    </button>
+                                    <button 
+                                        onClick={(e) => deleteProject(project._id, e)} 
+                                        className="p-1.5 text-rose-400 hover:text-rose-300 hover:bg-rose-400/10 rounded-lg transition"
+                                        title="Delete Project"
+                                    >
+                                        <i className="ri-delete-bin-line"></i>
+                                    </button>
+                                </div>
                             </div>
                             <div className="mt-4 flex items-center justify-between text-sm text-slate-300">
                                 <span className="inline-flex items-center gap-2">

@@ -3,8 +3,8 @@
 @tailwind utilities;
 
 * {
-  margin: 0%;
-  padding: 0%;
+  margin: 0;
+  padding: 0;
   box-sizing: border-box;
 }
 
@@ -29,7 +29,7 @@ body {
 
 @layer components {
   .app-shell {
-    @apply min-h-screen bg-gradient-to-b from-slate-950 via-slate-950 to-slate-900;
+    @apply min-h-full bg-gradient-to-b from-slate-950 via-slate-950 to-slate-900;
   }
 
   .card {
