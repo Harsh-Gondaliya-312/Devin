@@ -8,6 +8,7 @@ const Home = () => {
 
     const { user } = useContext(UserContext)
     const [ isModalOpen, setIsModalOpen ] = useState(false)
+    const [ collaboratorsModalProject, setCollaboratorsModalProject ] = useState(null)
     const [ projectName, setProjectName ] = useState('')
     const [ project, setProject ] = useState([])
 
@@ -116,14 +117,14 @@ const Home = () => {
 
                 <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {project.map((project) => (
-                        <button
+                        <div
                             key={project._id}
                             onClick={() => {
                                 navigate(`/project`, {
                                     state: { project }
                                 })
                             }}
-                            className="card card-hover text-left p-5"
+                            className="card card-hover text-left p-5 cursor-pointer block"
                         >
                             <div className="flex items-start justify-between gap-3">
                                 <div>
@@ -131,10 +132,22 @@ const Home = () => {
                                     <p className="mt-1 text-sm text-slate-300">Open the editor & chat.</p>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                    <span className="badge">
+                                    <button 
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            axios.get(`/projects/get-project/${project._id}`).then(res => {
+                                                setCollaboratorsModalProject(res.data.project);
+                                            }).catch(err => {
+                                                console.log(err);
+                                                setCollaboratorsModalProject(project);
+                                            });
+                                        }}
+                                        className="badge hover:bg-indigo-500/20 hover:text-indigo-300 hover:border-indigo-500/50 transition cursor-pointer"
+                                        title="View Collaborators"
+                                    >
                                         <i className="ri-group-line mr-1"></i>
                                         {project.users.length}
-                                    </span>
+                                    </button>
                                     <button 
                                         onClick={(e) => exportProject(project, e)} 
                                         className="p-1.5 text-indigo-400 hover:text-indigo-300 hover:bg-indigo-400/10 rounded-lg transition"
@@ -161,7 +174,7 @@ const Home = () => {
                                     <i className="ri-arrow-right-line"></i>
                                 </span>
                             </div>
-                        </button>
+                        </div>
                     ))}
                 </section>
 
@@ -197,6 +210,38 @@ const Home = () => {
                                 <button type="submit" className="btn-primary">Create</button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {collaboratorsModalProject && (
+                <div className="modal-backdrop" onMouseDown={() => setCollaboratorsModalProject(null)}>
+                    <div className="modal bg-slate-950" onMouseDown={(e) => e.stopPropagation()}>
+                        <div className="mb-5 flex items-start justify-between gap-4">
+                            <div>
+                                <h2 className="text-xl font-bold tracking-tight capitalize">{collaboratorsModalProject.name} Collaborators</h2>
+                                <p className="mt-1 text-sm text-slate-300">People who have access to this project.</p>
+                            </div>
+                            <button className="btn-ghost px-3" onClick={() => setCollaboratorsModalProject(null)} type="button" aria-label="Close">
+                                <i className="ri-close-line"></i>
+                            </button>
+                        </div>
+                        <div className="users-list flex flex-col gap-2 max-h-64 overflow-y-auto pr-2">
+                            {collaboratorsModalProject.users.map(u => (
+                                <div key={u._id || u} className="user rounded-xl p-3 flex gap-3 items-center border border-white/5 bg-white/5">
+                                    <div className="w-10 h-10 rounded-full flex items-center justify-center bg-white/5 text-slate-400 shrink-0">
+                                        <i className="ri-user-line text-lg"></i>
+                                    </div>
+                                    <div className="flex flex-col min-w-0">
+                                        <h1 className="font-medium text-sm text-slate-200 truncate">{u.email || 'No Email Available'}</h1>
+                                        <span className="text-xs text-slate-400 truncate mt-0.5">ID: {u._id || u}</span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                        <div className="flex justify-end gap-3 mt-4">
+                            <button type="button" className="btn-ghost" onClick={() => setCollaboratorsModalProject(null)}>Close</button>
+                        </div>
                     </div>
                 </div>
             )}

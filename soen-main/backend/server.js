@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import dns from 'node:dns';
+dns.setDefaultResultOrder('ipv4first');
 import http from 'http';
 import app from './app.js';
 import { Server } from 'socket.io';
@@ -99,8 +101,10 @@ io.on('connection', socket => {
             ? `Current fileTree (Existing Code state):\n${JSON.stringify(data.fileTree)}\n\n${historyString}User Request: ${prompt}`
             : `${historyString}User Request: ${prompt}`;
 
+        console.log(`Generating AI response for room: ${socket.roomId}...`);
         try {
             const result = await generateResult(contextPrompt);
+            console.log(`AI response generated successfully for room: ${socket.roomId}`);
 
             io.to(socket.roomId).emit('project-message', {
                 message: result,
@@ -110,6 +114,7 @@ io.on('connection', socket => {
                 }
             })
         } catch (err) {
+            console.error("AI Error:", err);
             io.to(socket.roomId).emit('project-message', {
                 message: JSON.stringify({
                     text: `AI error: ${err?.message || 'Failed to generate response'}`,

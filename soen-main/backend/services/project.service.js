@@ -36,7 +36,7 @@ export const getAllProjectByUserId = async ({ userId }) => {
 
     const allUserProjects = await projectModel.find({
         users: userId
-    })
+    }).populate('users')
 
     return allUserProjects
 }
@@ -95,6 +95,34 @@ export const addUsersToProject = async ({ projectId, users, userId }) => {
 
 
 
+}
+
+export const removeUserFromProject = async ({ projectId, userToRemoveId, userId }) => {
+    if (!projectId) throw new Error("projectId is required")
+    if (!mongoose.Types.ObjectId.isValid(projectId)) throw new Error("Invalid projectId")
+    if (!userToRemoveId) throw new Error("userToRemoveId is required")
+    if (!mongoose.Types.ObjectId.isValid(userToRemoveId)) throw new Error("Invalid userToRemoveId")
+    if (!userId) throw new Error("userId is required")
+    if (!mongoose.Types.ObjectId.isValid(userId)) throw new Error("Invalid userId")
+
+    const project = await projectModel.findOne({
+        _id: projectId,
+        users: userId
+    })
+
+    if (!project) throw new Error("User not belong to this project")
+
+    const updatedProject = await projectModel.findOneAndUpdate({
+        _id: projectId
+    }, {
+        $pull: {
+            users: userToRemoveId
+        }
+    }, {
+        new: true
+    }).populate('users')
+
+    return updatedProject
 }
 
 export const getProjectById = async ({ projectId }) => {

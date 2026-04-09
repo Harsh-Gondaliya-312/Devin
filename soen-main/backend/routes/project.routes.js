@@ -25,6 +25,13 @@ router.put('/add-user',
     projectController.addUserToProject
 )
 
+router.put('/remove-user',
+    authMiddleWare.authUser,
+    body('projectId').isString().withMessage('Project ID is required'),
+    body('userToRemoveId').notEmpty().withMessage('User ID to remove is required'),
+    projectController.removeUserFromProject
+)
+
 router.get('/get-project/:projectId',
     authMiddleWare.authUser,
     projectController.getProjectById
