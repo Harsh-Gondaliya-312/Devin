@@ -101,8 +101,9 @@ const Project = () => {
     const [ runProcess, setRunProcess ] = useState(null)
     const [ isRunning, setIsRunning ] = useState(false)
     const [ runError, setRunError ] = useState('')
-    const [ runLogs, setRunLogs ] = useState([])
+    const [ runLogs, setRunLogs ] = useState('')
     const serverReadyListenerAdded = useRef(false)
+    const terminalRef = useRef(null)
 
 
 
@@ -271,9 +272,15 @@ const Project = () => {
         webContainer.on('server-ready', (port, url) => {
             console.log("Server Ready:", port, url)
             setIframeUrl(url)
-            setRunLogs(prev => [...prev, `\n🚀 Server is actively running! Preview URL: ${url}`])
+            setRunLogs(prev => prev + `\n🚀 Server is actively running! Preview URL: ${url}\n`)
         })
     }, [ webContainer ])
+
+    useEffect(() => {
+        if (terminalRef.current) {
+            terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
+        }
+    }, [runLogs]);
 
     function saveFileTree(ft) {
         axios.put('/projects/update-file-tree', {
@@ -551,7 +558,7 @@ const Project = () => {
                                             setRunProcess(null);
                                         }
                                         setIsRunning(false);
-                                        setRunLogs(prev => [...prev, '\n[Process stopped by user]']);
+                                        setRunLogs(prev => prev + '\n[Process stopped by user]\n');
                                     }}
                                     className="btn-danger flex items-center gap-1 shrink-0 px-3"
                                     title="Stop Process"
@@ -570,7 +577,7 @@ const Project = () => {
                                     if (!webContainer) return
 
                                     setRunError('')
-                                    setRunLogs(['Starting environment...'])
+                                    setRunLogs('Starting environment...\n')
                                     setIsRunning(true)
 
                                     try {
@@ -588,18 +595,18 @@ const Project = () => {
                                             const blob = new Blob([ html ], { type: 'text/html' })
                                             const url = URL.createObjectURL(blob)
                                             setIframeUrl(url)
-                                            setRunLogs(prev => [...prev, `Static HTML served successfully.\n🚀 Preview URL: ${url}`])
+                                            setRunLogs(prev => prev + `\nStatic HTML served successfully.\n🚀 Preview URL: ${url}\n`)
                                             setIsRunning(false)
                                             return
                                         }
 
                                         const hasPackageJson = Boolean(fileTree?.[ 'package.json' ]?.file?.contents)
                                         if (hasPackageJson) {
-                                            setRunLogs(prev => [...prev, 'Running npm install...'])
+                                            setRunLogs(prev => prev + 'Running npm install...\n')
                                             const installProcess = await webContainer.spawn('npm', [ 'install' ])
                                             setRunProcess(installProcess)
                                             installProcess.output.pipeTo(new WritableStream({
-                                                write(chunk) { setRunLogs(prev => [...prev.slice(-100), chunk]) }
+                                                write(chunk) { setRunLogs(prev => (prev + chunk).slice(-50000)) }
                                             }))
                                             const installExit = await installProcess.exit
                                             if (installExit !== 0) {
@@ -608,11 +615,11 @@ const Project = () => {
                                             }
                                         }
 
-                                        setRunLogs(prev => [...prev, `Executing: ${start.cmd} ${start.args.join(' ')}...`])
+                                        setRunLogs(prev => prev + `\nExecuting: ${start.cmd} ${start.args.join(' ')}...\n`)
                                         const tempRunProcess = await webContainer.spawn(start.cmd, start.args)
                                         setRunProcess(tempRunProcess)
                                         tempRunProcess.output.pipeTo(new WritableStream({
-                                            write(chunk) { setRunLogs(prev => [...prev.slice(-100), chunk]) }
+                                            write(chunk) { setRunLogs(prev => (prev + chunk).slice(-50000)) }
                                         }))
                                     } catch (e) {
                                         console.log(e)
@@ -674,21 +681,20 @@ const Project = () => {
                     <div className="flex w-full flex-col border-t border-white/10 shrink-0 bg-slate-900 z-10 transition-all absolute bottom-0 left-0 h-[45%] shadow-[0_-10px_50px_rgba(0,0,0,0.5)]">
                         <div className="address-bar flex items-center justify-between p-2 border-b border-white/10 bg-slate-950 shrink-0">
                             <div className="flex items-center gap-2 flex-grow overflow-hidden pr-2">
-                                <span className="text-slate-400 pl-2 shrink-0"><i className={iframeUrl ? "ri-global-line" : "ri-terminal-box-line"}></i></span>
+                                <span className="text-slate-400 pl-2 shrink-0"><i className="ri-global-line"></i></span>
+                                <input 
+                                    type="text"
+                                    onChange={(e) => setIframeUrl(e.target.value)}
+                                    value={iframeUrl || 'http://localhost'} 
+                                    disabled={!iframeUrl}
+                                    className={`w-[60%] md:w-[40%] bg-white/5 border border-white/10 rounded-md text-sm text-slate-200 px-3 py-1 outline-none truncate focus:ring-1 focus:ring-indigo-500 ${!iframeUrl ? 'opacity-50' : ''}`} 
+                                />
                                 {iframeUrl ? (
-                                    <>
-                                        <input 
-                                            type="text"
-                                            onChange={(e) => setIframeUrl(e.target.value)}
-                                            value={iframeUrl} 
-                                            className="w-[60%] md:w-[40%] bg-white/5 border border-white/10 rounded-md text-sm text-slate-200 px-3 py-1 outline-none truncate focus:ring-1 focus:ring-indigo-500" 
-                                        />
-                                        <a href={iframeUrl} target="_blank" rel="noreferrer" className="text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 px-2 py-1 rounded-md text-xs font-medium transition flex items-center gap-1" title="Open in new tab">
-                                            Open <i className="ri-external-link-line"></i>
-                                        </a>
-                                    </>
+                                    <a href={iframeUrl} target="_blank" rel="noreferrer" className="text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 px-2 py-1 rounded-md text-xs font-medium transition flex items-center gap-1" title="Open in new tab">
+                                        Open <i className="ri-external-link-line"></i>
+                                    </a>
                                 ) : (
-                                    <span className="text-sm font-medium tracking-wide text-slate-300">Terminal Output</span>
+                                    <span className="text-xs text-slate-400 bg-white/5 px-2 py-1 rounded-md border border-white/5 flex items-center">Waiting...</span>
                                 )}
                             </div>
                             <button 
@@ -699,7 +705,7 @@ const Project = () => {
                                     }
                                     setIsRunning(false);
                                     setIframeUrl(null); 
-                                    setRunLogs([]); 
+                                    setRunLogs(''); 
                                     setRunError('');
                                 }} 
                                 className="p-1 px-2 text-slate-400 hover:text-white hover:bg-white/5 rounded-lg transition shrink-0 ml-2"
@@ -708,16 +714,20 @@ const Project = () => {
                                 <i className="ri-close-line text-lg"></i>
                             </button>
                         </div>
-                        <div className={`flex flex-grow bg-slate-950 overflow-hidden relative ${iframeUrl ? 'flex-col md:flex-row' : 'flex-col'}`}>
-                            {iframeUrl && (
-                                <div className="bg-white border-r border-white/10 w-full md:w-1/2 h-[50%] md:h-full shrink-0 relative">
-                                    <iframe src={iframeUrl} className="w-full h-full border-none bg-white"></iframe>
-                                </div>
-                            )}
-                            <div className={`terminal p-4 overflow-y-auto w-full text-xs font-mono text-emerald-400 ${iframeUrl ? 'h-[50%] md:h-full md:w-1/2' : 'h-full'}`}>
-                                {runLogs.map((log, i) => (
-                                    <div key={i} className="whitespace-pre-wrap leading-relaxed break-words">{log}</div>
-                                ))}
+                        <div className="flex flex-grow bg-slate-950 overflow-hidden relative flex-col md:flex-row">
+                            <div className="bg-white border-r border-slate-700 w-full md:w-1/2 h-[50%] md:h-full shrink-0 relative flex items-center justify-center">
+                                {iframeUrl ? (
+                                    <iframe src={iframeUrl} className="w-full h-full border-none bg-white block"></iframe>
+                                ) : (
+                                    <div className="text-slate-400 flex flex-col items-center">
+                                        <i className="ri-earth-line text-5xl mb-2 opacity-50"></i>
+                                        <p className="font-semibold text-slate-300">Web Preview</p>
+                                        <p className="text-xs text-slate-500 mt-1">Starting web server to view application...</p>
+                                    </div>
+                                )}
+                            </div>
+                            <div ref={terminalRef} className="terminal p-4 overflow-y-auto w-full text-xs font-mono text-emerald-400 h-[50%] md:h-full md:w-1/2">
+                                <div className="whitespace-pre-wrap leading-relaxed break-words">{runLogs}</div>
                                 {runError && (
                                     <div className="text-rose-400 mt-3 p-3 bg-rose-500/10 border border-rose-500/20 rounded-lg shadow-sm">
                                         <i className="ri-error-warning-line mr-2"></i>{runError}

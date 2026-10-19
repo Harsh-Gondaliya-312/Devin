@@ -3,6 +3,7 @@ import dns from 'node:dns';
 dns.setDefaultResultOrder('ipv4first');
 import http from 'http';
 import app from './app.js';
+import connect from './db/db.js';
 import { Server } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
@@ -138,6 +139,8 @@ io.on('connection', socket => {
 
 
 
-server.listen(port, () => {
-    console.log(`Server is running on port ${port}`);
-})
+connect().then(() => {
+    server.listen(port, () => {
+        console.log(`Server is running on port ${port}`);
+    })
+});

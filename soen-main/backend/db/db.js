@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 
 
 function connect() {
-    mongoose.connect(process.env.MONGODB_URI)
+    return mongoose.connect(process.env.MONGODB_URI)
         .then(() => {
             console.log("Connected to MongoDB");
         })
